@@ -43,10 +43,15 @@ Admin → Perfumes → **Set prices for many perfumes**: enter 30/40/60 ml price
 all perfumes, one brand, one category or only perfumes without a price. Inside a perfume, the same
 "Apply these sizes & prices to…" buttons are available.
 
-### 3. Notifications
-Open the app as admin → Settings → **Allow notifications**. Install it on the phone
-(Chrome menu → *Add to Home screen / Install app*). New bills arrive with a sound and a phone
-notification while the app is open or in the background.
+### 3. Phone notifications for the admin
+1. SQL Editor: run `supabase/002-push-notifications.sql`.
+2. Edge Functions → Deploy a new function → Via Editor → name `bill-push` → paste
+   `supabase/functions/bill-push/index.ts` → Deploy. In the function's settings turn **Verify JWT** off
+   (the function only ever pushes real, saved bills, once each).
+3. Sign in as admin: the app asks for notification permission. Allow it.
+   From then on every bill saved by the shop pushes "New bill LF-0012 · ₹1,250 …" to that phone,
+   even when the app is closed. Settings → *Send test notification* checks it any time.
+   On iPhone, add the app to the Home Screen first (iOS 16.4+).
 
 ### 4. AI
 Admin → Settings → Gemini AI: paste a key from aistudio.google.com/apikey → Save & test.

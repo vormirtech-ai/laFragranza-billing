@@ -34,6 +34,8 @@ $('#setupForm').onsubmit = e => { e.preventDefault(); ls.set('lf_cfg', {url: $('
 $('#resetCfg').onclick = e => { e.preventDefault(); if (window.LF_CONFIG && window.LF_CONFIG.url) return toast('Connection is set in config.js'); ls.set('lf_cfg', {}); location.reload(); };
 if (!cfg.url || !cfg.key) { show('#setupScr'); return; }
 const sb = window.supabase.createClient(cfg.url, cfg.key, {auth: {persistSession: true, autoRefreshToken: true}});
+const PUSH_FN = cfg.url.replace(/\/+$/, '') + '/functions/v1/bill-push';
+let pushOn = false;
 
 /* ================= state ================= */
 let me = null, isAdmin = false, SET = {}, P = [], unseen = [], chan = null;
@@ -61,7 +63,7 @@ async function start() {
   show('#app');
   await Promise.all([loadSettings(), loadProducts()]);
   renderTop(); renderBill(); live();
-  if (isAdmin) { loadUnseen(); renderToday(); setupSW(); }
+  if (isAdmin) { loadUnseen(); renderToday(); setupSW(); pushInit(); }
   const h = location.hash.match(/^#bill-(.+)/); if (h) { history.replaceState(null, '', location.pathname); openBillById(h[1]); }
 }
 
@@ -343,14 +345,14 @@ function chime() {
 }
 document.addEventListener('click', () => { try { if (chime.ctx && chime.ctx.state === 'suspended') chime.ctx.resume(); } catch(e){} }, {passive: true});
 async function notify(b) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (pushOn || !('Notification' in window) || Notification.permission !== 'granted') return;
   const title = `New bill ${b.no} · ${rs(b.total)}`, body = `${b.cashier_name || 'Shop'}${b.cust ? ' · ' + b.cust : ''}\n${itemsLine(b)}`;
   try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) return reg.showNotification(title, {body, icon: 'icon-192.png', badge: 'icon-192.png', tag: b.id, data: {billId: b.id}}); } catch(e) {}
   try { new Notification(title, {body, icon: 'icon-192.png'}); } catch(e) {}
 }
 function setupSW() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=2').catch(() => {});
   navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.openBill) openBillById(e.data.openBill); });
 }
 $('#bellBtn').onclick = () => {
@@ -541,8 +543,48 @@ async function saveSettings() {
 }
 $('#saveSet').onclick = async () => { if (await saveSettings()) toast('Settings saved'); };
 $('#soundOn').onchange = e => { ls.set('lf_sound', e.target.checked); if (e.target.checked) chime(); };
-function notifState() { const s = !('Notification' in window) ? 'not supported on this browser' : Notification.permission === 'granted' ? 'On ✓' : Notification.permission === 'denied' ? 'Blocked — allow it in the browser’s site settings' : 'Off'; $('#notifState').textContent = s; $('#notifBtn').classList.toggle('hide', !('Notification' in window) || Notification.permission === 'granted'); }
-$('#notifBtn').onclick = async () => { try { await Notification.requestPermission(); } catch(e) {} notifState(); if (Notification.permission === 'granted') { chime(); notify({id: 'test', no: 'TEST', total: 0, items: [], cashier_name: 'Notifications are working'}); } };
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function notifState() {
+  const p = 'Notification' in window ? Notification.permission : 'none';
+  $('#notifState').textContent = !pushSupported() ? 'Not supported here. On iPhone, add the app to the Home Screen first.' : p === 'granted' ? (pushOn ? 'On ✓ — this phone gets every bill, even when the app is closed' : 'Allowed — connecting…') : p === 'denied' ? 'Blocked — allow notifications for this site in the browser settings' : 'Off';
+  $('#notifBtn').textContent = p === 'granted' ? 'Send test notification' : 'Allow notifications';
+  $('#notifBtn').classList.toggle('hide', !pushSupported() || p === 'denied');
+}
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function enablePush(ask) {
+  if (!pushSupported()) { notifState(); return false; }
+  try {
+    if (Notification.permission !== 'granted') { if (!ask) return false; if (await Notification.requestPermission() !== 'granted') { notifState(); toast('Notifications not allowed'); return false; } }
+    const reg = await navigator.serviceWorker.register('sw.js?v=2'); await navigator.serviceWorker.ready;
+    const {publicKey} = await fetch(PUSH_FN).then(r => r.json());
+    if (!publicKey) throw new Error('push service not ready');
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && sub.options && sub.options.applicationServerKey) {
+      const cur = btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      if (cur !== publicKey) { await sub.unsubscribe(); sub = null; }
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(publicKey)});
+    const j = sub.toJSON();
+    const {error} = await sb.from('push_subs').upsert({user_id: me.id, endpoint: j.endpoint, subscription: j, device: navigator.userAgent.slice(0, 160)}, {onConflict: 'endpoint'});
+    if (error) throw error;
+    pushOn = true; notifState(); return true;
+  } catch(e) { notifState(); toast('Push setup failed: ' + (e.message || e)); return false; }
+}
+async function testPush() {
+  const {data: {session}} = await sb.auth.getSession();
+  const r = await fetch(PUSH_FN, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token}, body: JSON.stringify({test: true})}).then(x => x.json()).catch(() => ({}));
+  toast(r.sent ? 'Test sent — check the notification' : 'Test failed: ' + (r.error || 'no device connected'));
+}
+function pushInit() {
+  if (!pushSupported()) return;
+  if (Notification.permission === 'granted') { enablePush(false); return; }
+  if (Notification.permission === 'denied' || ls.get('lf_push_later', '') === dkey(new Date())) return;
+  open(`<h2>Turn on bill notifications?</h2><p>Every time the shop saves a bill, this phone will get a notification with the bill number, amount and perfumes — even when the app is closed.</p>
+   <div class="acts"><button class="ghost" id="no">Later</button><button class="pri" id="yes">Allow notifications</button></div>`);
+  $('#no').onclick = () => { ls.set('lf_push_later', dkey(new Date())); close(); };
+  $('#yes').onclick = async () => { close(); if (await enablePush(true)) { chime(); testPush(); } };
+}
+$('#notifBtn').onclick = async () => { if (Notification.permission === 'granted') { if (pushOn || await enablePush(true)) testPush(); } else if (await enablePush(true)) { chime(); testPush(); } };
 $('#bkBtn').onclick = async () => {
   const [{data: b}, {data: pr}] = await Promise.all([sb.from('bills').select('*').order('created_at').limit(100000), sb.from('products').select('*').order('name')]);
   download(`LaFragranza_Backup_${dkey(new Date())}.json`, JSON.stringify({exported: new Date().toISOString(), settings: {...SET, gkey: ''}, products: pr, bills: b}, null, 1), 'application/json');
