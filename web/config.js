@@ -1,7 +1,5 @@
-// La Fragranza Billing — Supabase connection.
-// Paste your project's URL and anon (public) key from Supabase → Project Settings → API.
-// Leave them empty to type them on the first screen of the app instead (saved on that device).
+// La Fragranza Billing — Supabase connection (public values, safe to publish; data is protected by Row Level Security).
 window.LF_CONFIG = {
-  url: '',
-  anonKey: ''
+  url: 'https://duoanialxrkfywpodjoj.supabase.co',
+  anonKey: 'sb_publishable_Yu2okicnjBLXi4y0QF1pDQ_jArAHdTo'
 };
