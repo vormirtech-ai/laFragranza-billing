@@ -8,7 +8,7 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = {title: 'La Fragranza', body: e.data ? e.data.text() : ''}; }
   e.waitUntil(self.registration.showNotification(d.title || 'La Fragranza', {
     body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png',
-    tag: d.tag || d.billId || 'lf', renotify: true, vibrate: [200, 100, 200],
+    tag: d.tag || d.billId || 'lf', renotify: true, requireInteraction: true, silent: false, vibrate: [300, 120, 300, 120, 300],
     data: {billId: d.billId || null}
   }));
 });

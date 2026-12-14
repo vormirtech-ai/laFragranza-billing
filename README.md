@@ -38,6 +38,11 @@ are calculated by the database.
 
 Sign in with just `admin` or `shop` and the password.
 
+### 1b. Perfume list (Retail List 2026)
+SQL Editor: run `supabase/003-retail-list-2026.sql`. It replaces all perfumes with the 445 items of
+*RETAIL LIST NEW BRANDWISE 2026* at exactly the listed 6 ml / 12 ml prices (one-price items get 12 ml only;
+items without a price show "Price not set"). Old bills are not affected.
+
 ### 2. Prices
 Admin → Perfumes → **Set prices for many perfumes**: enter 30/40/60 ml prices once and apply them to
 all perfumes, one brand, one category or only perfumes without a price. Inside a perfume, the same

@@ -124,7 +124,7 @@ function renderBill() {
   if (!cats.includes(cat)) cat = 'All';
   $('#cats').innerHTML = cats.map(c => `<button class="${c === cat ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
   const q = $('#q').value.trim().toLowerCase();
-  const ps = act.filter(p => (cat === 'All' || (p.brand || p.category || 'Other') === cat) && (!q || [p.name, p.brand, p.inspired, p.family].join(' ').toLowerCase().includes(q)));
+  const ps = act.filter(p => (cat === 'All' || (p.brand || p.category || 'Other') === cat) && (!q || [p.name, p.brand, p.inspired, p.family, p.perfumer].join(' ').toLowerCase().includes(q)));
   $('#shelf').innerHTML = ps.length ? ps.slice(0, shelfN).map(p => `<button class="pc" data-p="${p.id}"><span class="cat">${esc(p.brand || p.category)}</span><b>${esc(p.name)}</b><span class="ins">${esc(p.inspired || '')}</span><span class="sz">${hasPrice(p) ? p.sizes.map(s => esc(s.ml) + 'ml ' + (+s.price ? rs(s.price) : '—')).join(' · ') : '<span class="tag np">Price not set</span>'}</span></button>`).join('')
     : `<div class="empty" style="grid-column:1/-1">${P.length ? 'No perfume found.' : 'No perfumes yet.'}</div>`;
   $('#moreShelf').classList.toggle('hide', ps.length <= shelfN);
@@ -155,7 +155,7 @@ $('#moreShelf').onclick = () => { shelfN += 60; renderBill(); };
 $('#cats').onclick = e => { const b = e.target.closest('button'); if (b) { cat = b.dataset.c; shelfN = 60; renderBill(); } };
 $('#shelf').onclick = e => { const b = e.target.closest('[data-p]'); if (b) pickSize(b.dataset.p); };
 const pinfo = p => {
-  const r = [['Inspired by', p.inspired], ['Family', p.family], ['Top', p.top], ['Heart', p.heart], ['Base', p.base], ['Best for', p.best_for], ['Lasts', p.longevity]].filter(x => x[1]);
+  const r = [['Inspired by', p.inspired], ['Perfumer', p.perfumer], ['Family', p.family], ['Top', p.top], ['Heart', p.heart], ['Base', p.base], ['Best for', p.best_for], ['Lasts', p.longevity]].filter(x => x[1]);
   return (p.description || r.length) ? `<div class="info">${p.description ? `<div style="margin-bottom:4px">${esc(p.description)}</div>` : ''}${r.map(x => `<div><b>${x[0]}:</b> ${esc(x[1])}</div>`).join('')}</div>` : '';
 };
 function pickSize(id) {
@@ -352,7 +352,7 @@ async function notify(b) {
 }
 function setupSW() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js?v=2').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=3').catch(() => {});
   navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.openBill) openBillById(e.data.openBill); });
 }
 $('#bellBtn').onclick = () => {
@@ -411,6 +411,7 @@ function editProd(id, keep, keepSizes) {
    <label for="pn">Name in shop (on the bill)</label><input id="pn" value="${esc(p ? p.name : '')}" placeholder="e.g. Krid eventos">
    <div class="row"><div class="grow"><label for="pbr">Brand</label><input id="pbr" list="brl" value="${esc(p ? p.brand || '' : '')}"><datalist id="brl">${brands().map(b => `<option value="${esc(b)}">`).join('')}</datalist></div><div class="grow"><label for="pc">Category</label><input id="pc" list="catl" value="${esc(p ? p.category : 'Perfume')}"><datalist id="catl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
    <label for="pin">Inspired by (original)</label><input id="pin" value="${esc(p ? p.inspired || '' : '')}" placeholder="e.g. Creed Aventus">
+   <label for="pprf">Perfumer (optional)</label><input id="pprf" value="${esc(p ? p.perfumer || '' : '')}">
    <label>Bottle sizes and price</label><div class="szrow mut" style="margin:0;font-size:12px"><span>Size (ml)</span><span>Price (₹)</span><span></span></div><div id="szs"></div>
    <button class="ghost" id="addSz" style="margin-top:8px;width:100%">+ Add another size</button>
    <div class="info"><b>Apply these sizes &amp; prices to…</b><div class="row" style="margin-top:8px"><button class="blu grow" data-ap="all">All perfumes</button><button class="ghost grow" data-ap="brand">Same brand</button><button class="ghost grow" data-ap="cat">Same category</button><button class="ghost grow" data-ap="noprice">Perfumes without price</button></div></div>
@@ -441,7 +442,7 @@ function editProd(id, keep, keepSizes) {
   };
   wireProdForm(p, sizes, () => aiMade, v => aiMade = v);
 }
-function collect() { return {pn: $('#pn').value, pbr: $('#pbr').value, pc: $('#pc').value, pin: $('#pin').value, pf: $('#pf').value, pg: $('#pg').value, ptop: $('#ptop').value, pheart: $('#pheart').value, pbase: $('#pbase').value, pdesc: $('#pdesc').value, pbest: $('#pbest').value, plong: $('#plong').value, pa: $('#pa').checked}; }
+function collect() { return {pn: $('#pn').value, pbr: $('#pbr').value, pc: $('#pc').value, pin: $('#pin').value, pprf: $('#pprf').value, pf: $('#pf').value, pg: $('#pg').value, ptop: $('#ptop').value, pheart: $('#pheart').value, pbase: $('#pbase').value, pdesc: $('#pdesc').value, pbest: $('#pbest').value, plong: $('#plong').value, pa: $('#pa').checked}; }
 function wireProdForm(p, sizes, getAi, setAi) {
   $('#aiFill').onclick = async () => {
     const name = $('#pn').value.trim(); if (!name) return toast('Enter perfume name first');
@@ -458,7 +459,7 @@ function wireProdForm(p, sizes, getAi, setAi) {
     const sz = sizes; readSizes($('#szs'), sz);
     const name = $('#pn').value.trim(); if (!name) return toast('Enter perfume name');
     const ss = cleanSizes(sz); if (!ss.length) return toast('Add at least one size');
-    const d = {name, brand: $('#pbr').value.trim() || null, category: $('#pc').value.trim() || 'Perfume', inspired: $('#pin').value.trim() || null, sizes: ss, active: $('#pa').checked,
+    const d = {name, brand: $('#pbr').value.trim() || null, category: $('#pc').value.trim() || 'Perfume', inspired: $('#pin').value.trim() || null, perfumer: $('#pprf').value.trim() || null, sizes: ss, active: $('#pa').checked,
       family: $('#pf').value.trim() || null, gender: $('#pg').value || null, top: $('#ptop').value.trim() || null, heart: $('#pheart').value.trim() || null, base: $('#pbase').value.trim() || null,
       description: $('#pdesc').value.trim() || null, best_for: $('#pbest').value.trim() || null, longevity: $('#plong').value.trim() || null, ai: getAi(), updated_at: new Date().toISOString()};
     const bt = $('#yes'); bt.disabled = true;
@@ -555,7 +556,7 @@ async function enablePush(ask) {
   if (!pushSupported()) { notifState(); return false; }
   try {
     if (Notification.permission !== 'granted') { if (!ask) return false; if (await Notification.requestPermission() !== 'granted') { notifState(); toast('Notifications not allowed'); return false; } }
-    const reg = await navigator.serviceWorker.register('sw.js?v=2'); await navigator.serviceWorker.ready;
+    const reg = await navigator.serviceWorker.register('sw.js?v=3'); await navigator.serviceWorker.ready;
     const {publicKey} = await fetch(PUSH_FN).then(r => r.json());
     if (!publicKey) throw new Error('push service not ready');
     let sub = await reg.pushManager.getSubscription();
@@ -611,10 +612,10 @@ async function storeData() {
   const since = new Date(Date.now() - 30 * 864e5).toISOString(), sold = {};
   const {data} = await sb.from('bills').select('items').gte('created_at', since).limit(5000);
   (data || []).forEach(b => b.items.forEach(l => sold[l.name] = (sold[l.name] || 0) + l.qty));
-  const L = P.filter(p => p.active !== false).map(p => '- ' + [p.name, p.inspired && 'inspired by ' + p.inspired, p.brand, p.gender, p.family,
+  const L = P.filter(p => p.active !== false).map(p => '- ' + [p.name, p.inspired && 'inspired by ' + p.inspired, p.brand, p.perfumer && 'perfumer: ' + p.perfumer, p.gender, p.family,
     hasPrice(p) ? p.sizes.map(s => s.ml + 'ml ₹' + s.price).join(', ') : 'price not set',
     [p.top && 'top: ' + p.top, p.heart && 'heart: ' + p.heart, p.base && 'base: ' + p.base].filter(Boolean).join('; '), p.description, p.best_for && 'best for: ' + p.best_for, p.longevity && 'lasts: ' + p.longevity, sold[p.name] ? 'sold last 30 days: ' + sold[p.name] : ''].filter(Boolean).join(' | '));
-  return `\n\n# LIVE STORE DATA\nShop: ${S('shop')}${S('addr') ? ', ' + S('addr') : ''}\nToday: ${new Date().toDateString()}\nCurrency: INR (₹)\nThe shop sells its own versions of famous fragrances under its own names. "inspired by" names the original. Always use the shop name in [[ ]].\nInventory (${L.length} products): shop name | inspired by | brand of original | for | family | sizes & prices | notes | description | best for | longevity | units sold in last 30 days\n${L.join('\n') || '(no products yet)'}`;
+  return `\n\n# LIVE STORE DATA\nShop: ${S('shop')}${S('addr') ? ', ' + S('addr') : ''}\nToday: ${new Date().toDateString()}\nCurrency: INR (₹)\nItems under famous brands are the shop's own versions inspired by that original (sold as perfume oils in 6 ml / 12 ml). "LA FRAGRANZA BLENDS" and "OTHER EXCLUSIVES" are the shop's own blends and attars. Always write the item name exactly as listed, in [[ ]].\nInventory (${L.length} products): shop name | inspired by | brand of original | for | family | sizes & prices | notes | description | best for | longevity | units sold in last 30 days\n${L.join('\n') || '(no products yet)'}`;
 }
 const sysPrompt = async () => (SET.gprompt || MASTER) + await storeData();
 async function aiProduct({name, brand, inspired, cat}) {
