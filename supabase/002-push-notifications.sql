@@ -34,6 +34,11 @@ drop policy if exists push_subs_own_delete on public.push_subs;
 create policy push_subs_own_delete on public.push_subs for delete to authenticated using (user_id = auth.uid());
 grant select, insert, update, delete on public.push_subs to authenticated;
 
+-- the Edge Function uses the server (service_role) login
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.app_secrets, public.push_log, public.push_subs to service_role;
+grant select on public.bills, public.profiles to service_role;
+
 -- where the database sends "a bill was saved" (your project's function URL)
 update public.settings
    set data = data || jsonb_build_object('pushUrl', 'https://duoanialxrkfywpodjoj.supabase.co/functions/v1/bill-push')
