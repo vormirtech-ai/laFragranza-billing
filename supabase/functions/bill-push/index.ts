@@ -22,7 +22,7 @@ const rs = (n: number) => "₹" + Number(n || 0).toLocaleString("en-IN", { maxim
 async function vapid(): Promise<Record<string, string>> {
   const read = async () => {
     const { data, error } = await sb.from("app_secrets").select("k,v").in("k", ["vapid_public", "vapid_private"]);
-    if (error) throw new Error("read keys: " + error.message + " (server key " + (serverKey() ? serverKey().slice(0, 8) + "…" : "missing") + ")");
+    if (error) throw new Error("read keys: " + error.message + (serverKey() ? "" : " (server key missing)"));
     return Object.fromEntries((data || []).map((r: { k: string; v: string }) => [r.k, r.v]));
   };
   let m = await read();
